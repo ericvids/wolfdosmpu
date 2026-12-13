@@ -373,17 +373,10 @@ void mpuStart(word songId)
 				return;								// MPU401 not responding
 		}
 		outportb(mpuPort + 1, 0xFF);				// write "reset"
-		i = 65535;
-		do
-		{
-			while (inportb(mpuPort + 1) & 0x80)		// wait until we can read
-			{
-				i--;
-				if (i == 0)							// some clone MPU401s never send ACK
-					break;
-			}
-		}
-		while (i != 0 && inport(mpuPort) != 0xFE);	// wait until we get an ACK
+		// Reset ACK is optional. Bound the wait even with pending MIDI input.
+		for (i = 65535; i != 0; --i)
+			if (!(inportb(mpuPort + 1) & 0x80) && inportb(mpuPort) == 0xFE)
+				break;
 
 		while ((b = inportb(mpuPort + 1)) & 0x40)	// wait until we can write
 		{
@@ -391,6 +384,12 @@ void mpuStart(word songId)
 				inportb(mpuPort);					// flush incoming messages
 		}
 		outportb(mpuPort + 1, 0x3F);				// write "set UART mode"
+
+		// The Roland SCP-55 needs its UART ACK read before sending MIDI.
+		// Continue on timeout for interfaces that never acknowledge.
+		for (i = 20000; i != 0; --i)
+			if (!(inportb(mpuPort + 1) & 0x80) && inportb(mpuPort) == 0xFE)
+				break;
 
 		mpuStop(false);
 	}
